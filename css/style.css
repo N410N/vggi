@@ -1,0 +1,30 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #14161a; color: #d8dde3;
+             font: 13px/1.45 system-ui, "Segoe UI", sans-serif; overflow: hidden; }
+#app { display: flex; height: 100%; }
+
+/* The canvas must not take part in flex sizing: its own width/height
+   attributes act as an intrinsic size, and since the render loop writes those
+   attributes from clientWidth the layout would feed back on itself and grow
+   every frame. Absolute positioning inside a sized stage breaks that loop. */
+#stage { flex: 1 1 0; min-width: 0; position: relative; }
+#webgl-canvas { position: absolute; top: 0; left: 0;
+                width: 100%; height: 100%; display: block; cursor: grab; }
+#webgl-canvas:active { cursor: grabbing; }
+
+#panel { flex: 0 0 250px; padding: 16px; background: #1b1e24;
+         border-left: 1px solid #2a2f37; overflow-y: auto; }
+#panel h1 { font-size: 14px; margin: 0 0 2px; }
+#panel h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em;
+            color: #6d7684; margin: 18px 0 10px; font-weight: 600; }
+.sub { margin: 0; color: #8b94a0; font-size: 12px; }
+label { display: block; margin-bottom: 12px; color: #aeb6c0; }
+output { float: right; color: #6fb3ff; font-variant-numeric: tabular-nums; }
+input[type=range] { width: 100%; margin-top: 6px; }
+hr { border: 0; border-top: 1px solid #2a2f37; margin: 16px 0; }
+.hint { color: #6d7684; font-size: 12px; }
+.sw { display: inline-block; width: 10px; height: 2px; vertical-align: middle;
+      margin-right: 6px; }
+.sw.u { background: #6bb5ff; }
+.sw.v { background: #ff8c59; }
+.err { color: #ff7b72; white-space: pre-wrap; font-size: 12px; }

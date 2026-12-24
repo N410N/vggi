@@ -1,0 +1,6 @@
+{
+  "name": "vggi",
+  "private": true,
+  "type": "module",
+  "description": "Present only so that Node can run the scripts in tools/ as ES modules. The page itself needs no install and no build step."
+}

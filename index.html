@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>VGGI — PA1 — Twice Oblique Trochoid Cylindroid</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <div id="stage"><canvas id="webgl-canvas"></canvas></div>
+
+  <aside id="panel">
+    <h1>PA1 — Surface Rendering</h1>
+    <p class="sub">Twice Oblique Trochoid Cylindroid · variant 11</p>
+
+    <h2>Tessellation</h2>
+    <label>U polylines <output id="out-nv"></output>
+      <input type="range" id="nv" min="3" max="120" step="1" value="40"></label>
+    <label>V polylines <output id="out-nu"></output>
+      <input type="range" id="nu" min="3" max="120" step="1" value="40"></label>
+
+    <h2>Geometry</h2>
+    <label>α, deg <output id="out-alpha"></output>
+      <input type="range" id="alpha" min="5" max="80" step="1" value="45"></label>
+    <label>k <output id="out-k"></output>
+      <input type="range" id="k" min="1" max="5" step="1" value="2"></label>
+    <label>c <output id="out-c"></output>
+      <input type="range" id="c" min="0" max="4" step="0.1" value="1.5"></label>
+
+    <hr>
+    <p class="hint">Drag — rotate · Wheel — zoom<br>
+       <span class="sw u"></span> U lines (v = const)<br>
+       <span class="sw v"></span> V lines — rectilinear generatrices</p>
+    <p class="hint" id="stats"></p>
+    <p class="err" id="err"></p>
+  </aside>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
