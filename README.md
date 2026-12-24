@@ -57,9 +57,9 @@ python tools/make-textures.py
 ## Checks
 
 ```
-node tools/verify-derivatives.mjs
+node tools/verify-derivatives.mjs     # partial derivatives vs finite differences,
+                                      # and |dP/dv|^2 vs the book's B^2
+node tools/verify-tex-transform.mjs   # the pivot is the fixed point of the
+                                      # texture-space scaling and rotation
+node tools/verify-pivot.mjs           # keyboard movement, clamping, s,t -> u,v
 ```
-
-Compares the hand-derived partial derivatives against central finite
-differences, and `|dP/dv|^2` against the coefficient `B^2 = 1 + tan^2(alpha)`
-printed in the book.

@@ -120,3 +120,37 @@ export function normalMatrix(m) {
         (b * f - c * e) * s,   -(a * f - c * d) * s,    (a * e - b * d) * s,
     ]);
 }
+
+/* ---------- 2D transforms on texture coordinates (CGW) ---------- */
+
+// Scaling of texture coordinates about an arbitrary point c, as the
+// composition of three elementary transforms:
+//
+//     M = T(c) * S(k) * T(-c)
+//
+// i.e. move c to the origin, scale, move back. Written out:
+//
+//     s' = k*s + cx*(1 - k)
+//     t' = k*t + cy*(1 - k)
+//
+// Order matters: S(k) * T(-c) * T(c) would collapse to a plain S(k) and the
+// texture would scale about the origin of the texture space instead.
+// Returned column-major, the layout uniformMatrix3fv expects.
+export function texScaleAbout(cx, cy, k) {
+    return new Float32Array([
+        k,              0,              0,
+        0,              k,              0,
+        cx * (1 - k),   cy * (1 - k),   1,
+    ]);
+}
+
+// The rotation counterpart, M = T(c) * R(a) * T(-c). Variant 11 is odd and
+// therefore uses scaling; this is kept for the comparison in the report.
+export function texRotateAbout(cx, cy, a) {
+    const s = Math.sin(a), c = Math.cos(a);
+    return new Float32Array([
+         c,                      s,                     0,
+        -s,                      c,                     0,
+        cx - cx * c + cy * s,    cy - cx * s - cy * c,  1,
+    ]);
+}

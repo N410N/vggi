@@ -1,4 +1,12 @@
-// GLSL ES 1.00 — ControlTask.
+// GLSL ES 1.00 — CGW.
+//
+// Same three textures as the ControlTask, with one addition: the texture
+// coordinates pass through uTexMatrix before they are sampled. That matrix
+// carries the scaling about the user-specified point (variant 11 is odd, so
+// the operation is scaling, not rotation). It is built on the CPU once per
+// frame in matrix.js:texScaleAbout and uploaded as a uniform, which costs one
+// 3x3 upload per frame instead of rebuilding and re-uploading the whole
+// texture-coordinate VBO whenever the point or the factor changes.
 //
 // Three textures are applied to the surface:
 //   uDiffuseTex  modulates the diffuse term,
@@ -59,10 +67,14 @@ uniform mediump vec3  uKd;
 uniform mediump vec3  uKs;
 uniform mediump float uShininess;
 uniform mediump float uTexScale;
+uniform mediump mat3  uTexMatrix;
 uniform bool          uUseNormalMap;
 
 void main() {
-    mediump vec2 st = vTexCoord * uTexScale;
+    // Tiling first, then the scaling about the point: the point is given in
+    // the same tiled space, so the two compose in this order.
+    mediump vec3 st3 = uTexMatrix * vec3(vTexCoord * uTexScale, 1.0);
+    mediump vec2 st = st3.xy;
 
     // --- tangent basis ---------------------------------------------------
     // Interpolation across a triangle destroys both the unit length and the
@@ -123,3 +135,38 @@ void main() {
 export function withDefines(source, defines) {
     return defines.map(d => `#define ${d}\n`).join('') + source;
 }
+
+// --- marker -----------------------------------------------------------
+// A single point sprite drawn at the surface point P(u,v) that the keyboard
+// moves, so the centre of the scaling is visible on the surface itself.
+
+export const markerVertexShader = `
+attribute vec3 aVertex;
+
+uniform mat4 uModelView;
+uniform mat4 uProjection;
+uniform mediump float uPointSize;
+
+void main() {
+    gl_Position = uProjection * uModelView * vec4(aVertex, 1.0);
+    gl_PointSize = uPointSize;
+}
+`;
+
+export const markerFragmentShader = `
+precision mediump float;
+
+uniform mediump vec3 uColor;
+
+void main() {
+    // gl_PointCoord runs from 0 to 1 across the sprite; discarding outside
+    // the inscribed circle turns the square sprite into a round dot.
+    mediump vec2 d = gl_PointCoord - vec2(0.5);
+    mediump float r = length(d);
+    if (r > 0.5) discard;
+
+    // A darker rim keeps the marker readable over a light texture.
+    mediump float edge = smoothstep(0.5, 0.34, r);
+    gl_FragColor = vec4(uColor * (0.35 + 0.65 * edge), 1.0);
+}
+`;

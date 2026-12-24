@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>VGGI — Control task — Texturing</title>
+<title>VGGI — CGW — Operations on texture coordinates</title>
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -10,15 +10,16 @@
   <div id="stage"><canvas id="webgl-canvas"></canvas></div>
 
   <aside id="panel">
-    <h1>Control task — Texturing</h1>
+    <h1>CGW — Texture coordinates</h1>
     <p class="sub">Twice Oblique Trochoid Cylindroid · variant 11<br>
-       Gram-Schmidt: tangent has priority</p>
+       scaling about a user-specified point</p>
 
-    <h2>Granularity</h2>
-    <label>U direction <output id="out-nu"></output>
-      <input type="range" id="nu" min="3" max="120" step="1" value="80"></label>
-    <label>V direction <output id="out-nv"></output>
-      <input type="range" id="nv" min="3" max="120" step="1" value="40"></label>
+    <h2>Scaling</h2>
+    <label>Factor k <output id="out-k2"></output>
+      <input type="range" id="texK" min="0.2" max="5" step="0.05" value="1"></label>
+    <p class="hint">Point <strong>A</strong> / <strong>D</strong> — along u ·
+       <strong>W</strong> / <strong>S</strong> — along v</p>
+    <p class="hint mono" id="pivot"></p>
 
     <h2>Textures</h2>
     <label><input type="checkbox" id="useNormal" checked> normal map</label>
@@ -26,6 +27,12 @@
       <input type="range" id="texScale" min="1" max="8" step="0.5" value="3"></label>
     <label>Shininess <output id="out-shine"></output>
       <input type="range" id="shine" min="1" max="120" step="1" value="40"></label>
+
+    <h2>Granularity</h2>
+    <label>U direction <output id="out-nu"></output>
+      <input type="range" id="nu" min="3" max="120" step="1" value="80"></label>
+    <label>V direction <output id="out-nv"></output>
+      <input type="range" id="nv" min="3" max="120" step="1" value="40"></label>
 
     <h2>Light</h2>
     <label>Orbit radius <output id="out-lr"></output>

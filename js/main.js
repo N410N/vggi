@@ -2,24 +2,26 @@ import * as M from './matrix.js';
 import { createProgram, introspect, resizeToDisplaySize } from './gl-utils.js';
 import { vertexShader, fragmentShader, withDefines } from './shaders.js';
 import { Model } from './model.js';
+import { Marker } from './marker.js';
 import { Orbit } from './trackball.js';
+import { Pivot } from './pivot.js';
 import { loadTextures } from './texture.js';
-import { params, domain } from './surface.js';
+import { params, domain, point } from './surface.js';
 
 const canvas = document.getElementById('webgl-canvas');
 const errBox = document.getElementById('err');
 const stats  = document.getElementById('stats');
 const $ = id => document.getElementById(id);
 
-// Reflection coefficients. The diffuse and specular ones are now weights on
-// top of the texture samples rather than the colour itself.
 const Ka = [0.16, 0.16, 0.18];
 const Kd = [0.95, 0.95, 0.95];
 const Ks = [1.00, 0.98, 0.92];
 
-// Variant 11 is odd, so Gram-Schmidt keeps the tangent and corrects the
-// normal. The choice is a compile-time #define rather than a uniform: it
-// changes which branch exists in the shader, not a value inside it.
+const MARKER_COLOR = [0.35, 1.00, 0.55];
+const MARKER_SIZE  = 13;
+
+// Variant 11 is odd: Gram-Schmidt keeps the tangent, and the operation on the
+// texture coordinates is scaling.
 const GRAM_SCHMIDT_DEFINE = 'PRIORITIZE_TANGENT';
 
 async function main() {
@@ -37,12 +39,14 @@ async function main() {
         normal:   'textures/normal.png',
     });
 
-    const model = new Model(gl);
-    const orbit = new Orbit(canvas, () => {});
+    const model  = new Model(gl);
+    const marker = new Marker(gl);
+    const orbit  = new Orbit(canvas, () => {});
+    const pivot  = new Pivot();
 
     const ui = {
-        nu: $('nu'), nv: $('nv'), useNormal: $('useNormal'),
-        texScale: $('texScale'), shine: $('shine'),
+        texK: $('texK'), useNormal: $('useNormal'), texScale: $('texScale'),
+        shine: $('shine'), nu: $('nu'), nv: $('nv'),
         lr: $('lr'), ly: $('ly'), ls: $('ls'),
         alpha: $('alpha'), k: $('k'), c: $('c'),
     };
@@ -52,10 +56,11 @@ async function main() {
         params.k     = +ui.k.value;
         params.c     = +ui.c.value;
 
-        $('out-nu').textContent    = ui.nu.value;
-        $('out-nv').textContent    = ui.nv.value;
+        $('out-k2').textContent    = (+ui.texK.value).toFixed(2);
         $('out-ts').textContent    = (+ui.texScale.value).toFixed(1);
         $('out-shine').textContent = ui.shine.value;
+        $('out-nu').textContent    = ui.nu.value;
+        $('out-nv').textContent    = ui.nv.value;
         $('out-lr').textContent    = (+ui.lr.value).toFixed(1);
         $('out-ly').textContent    = (+ui.ly.value).toFixed(1);
         $('out-ls').textContent    = (+ui.ls.value).toFixed(2);
@@ -63,17 +68,26 @@ async function main() {
         $('out-k').textContent     = ui.k.value;
         $('out-c').textContent     = (+ui.c.value).toFixed(1);
 
-        // The analytic normal is the one required by the variant in PA2 and
-        // it stays the geometric normal that the tangent basis is built on.
         model.build(+ui.nu.value, +ui.nv.value, domain, 'analytic');
         stats.textContent = `${model.vertexCount} vertices, ` +
                             `${model.triangleCount} triangles`;
     }
 
-    const start = performance.now();
+    function showPivot() {
+        const [u, v] = pivot.toSurface(domain);
+        $('pivot').textContent =
+            `s,t = ${pivot.s.toFixed(3)}, ${pivot.t.toFixed(3)}   ` +
+            `u,v = ${u.toFixed(3)}, ${v.toFixed(3)}`;
+    }
 
-    function frame() {
-        draw((performance.now() - start) / 1000);
+    let last = performance.now();
+    const start = last;
+
+    function frame(now) {
+        const dt = Math.min((now - last) / 1000, 0.1);   // ignore long stalls
+        last = now;
+        if (pivot.update(dt)) showPivot();
+        draw((now - start) / 1000);
         requestAnimationFrame(frame);
     }
 
@@ -94,29 +108,38 @@ async function main() {
         const lightEye = M.transformPoint(modelView,
             [R * Math.cos(a), +ui.ly.value, R * Math.sin(a)]);
 
+        // The centre of the scaling. The point is held in normalised
+        // coordinates, and the shader applies the tiling factor before this
+        // matrix, so the centre has to be expressed in the same tiled space.
+        const tile = +ui.texScale.value;
+        const texMatrix = M.texScaleAbout(pivot.s * tile, pivot.t * tile,
+                                          +ui.texK.value);
+
         gl.useProgram(program);
         gl.uniformMatrix4fv(uniforms.uModelView, false, modelView);
         gl.uniformMatrix4fv(uniforms.uProjection, false, projection);
         gl.uniformMatrix3fv(uniforms.uNormalMatrix, false, M.normalMatrix(modelView));
+        gl.uniformMatrix3fv(uniforms.uTexMatrix, false, texMatrix);
         gl.uniform3fv(uniforms.uLightPos, lightEye);
         gl.uniform3fv(uniforms.uKa, Ka);
         gl.uniform3fv(uniforms.uKd, Kd);
         gl.uniform3fv(uniforms.uKs, Ks);
         gl.uniform1f(uniforms.uShininess, +ui.shine.value);
-        gl.uniform1f(uniforms.uTexScale, +ui.texScale.value);
+        gl.uniform1f(uniforms.uTexScale, tile);
         gl.uniform1i(uniforms.uUseNormalMap, ui.useNormal.checked ? 1 : 0);
 
-        // One texture unit per sampler; the uniform holds the unit number.
-        const units = [['uDiffuseTex', textures.diffuse],
-                       ['uSpecularTex', textures.specular],
-                       ['uNormalTex', textures.normal]];
-        units.forEach(([name, tex], i) => {
+        [['uDiffuseTex', textures.diffuse],
+         ['uSpecularTex', textures.specular],
+         ['uNormalTex', textures.normal]].forEach(([name, tex], i) => {
             gl.activeTexture(gl.TEXTURE0 + i);
             gl.bindTexture(gl.TEXTURE_2D, tex);
             gl.uniform1i(uniforms[name], i);
         });
 
         model.draw(attribs);
+
+        const [pu, pv] = pivot.toSurface(domain);
+        marker.draw(point(pu, pv), modelView, projection, MARKER_SIZE, MARKER_COLOR);
     }
 
     for (const el of Object.values(ui)) {
@@ -125,7 +148,8 @@ async function main() {
     }
 
     rebuild();
-    frame();
+    showPivot();
+    requestAnimationFrame(frame);
 }
 
 main().catch(e => {
