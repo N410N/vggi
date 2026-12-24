@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>VGGI — PA2 — Lighting</title>
+<title>VGGI — Control task — Texturing</title>
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -10,29 +10,20 @@
   <div id="stage"><canvas id="webgl-canvas"></canvas></div>
 
   <aside id="panel">
-    <h1>PA2 — Lighting</h1>
+    <h1>Control task — Texturing</h1>
     <p class="sub">Twice Oblique Trochoid Cylindroid · variant 11<br>
-       variant requires: Phong shading, analytic vertex normal</p>
+       Gram-Schmidt: tangent has priority</p>
 
     <h2>Granularity</h2>
     <label>U direction <output id="out-nu"></output>
-      <input type="range" id="nu" min="3" max="120" step="1" value="60"></label>
+      <input type="range" id="nu" min="3" max="120" step="1" value="80"></label>
     <label>V direction <output id="out-nv"></output>
       <input type="range" id="nv" min="3" max="120" step="1" value="40"></label>
 
-    <h2>Shading</h2>
-    <label>Model
-      <select id="shading">
-        <option value="phong" selected>Phong (variant)</option>
-        <option value="gouraud">Gouraud</option>
-      </select></label>
-    <label>Vertex normal
-      <select id="normalMode">
-        <option value="analytic" selected>Analytic (variant)</option>
-        <option value="facet">Facet average</option>
-        <option value="area">Facet area weighted</option>
-        <option value="angle">Facet angle weighted</option>
-      </select></label>
+    <h2>Textures</h2>
+    <label><input type="checkbox" id="useNormal" checked> normal map</label>
+    <label>Tiling <output id="out-ts"></output>
+      <input type="range" id="texScale" min="1" max="8" step="0.5" value="3"></label>
     <label>Shininess <output id="out-shine"></output>
       <input type="range" id="shine" min="1" max="120" step="1" value="40"></label>
 

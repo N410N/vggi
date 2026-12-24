@@ -45,6 +45,15 @@ blocked by the browser's cross-origin rules for that scheme.
 `package.json` exists only so that Node treats the files in `tools/` as ES
 modules. Nothing is installed and nothing is bundled.
 
+## Textures
+
+`textures/*.png` are generated, not hand-painted, so that the diffuse colour,
+the specular mask and the normals all describe the same relief:
+
+```
+python tools/make-textures.py
+```
+
 ## Checks
 
 ```

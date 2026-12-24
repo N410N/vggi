@@ -3,6 +3,7 @@ import { createProgram, introspect, resizeToDisplaySize } from './gl-utils.js';
 import { vertexShader, fragmentShader, withDefines } from './shaders.js';
 import { Model } from './model.js';
 import { Orbit } from './trackball.js';
+import { loadTextures } from './texture.js';
 import { params, domain } from './surface.js';
 
 const canvas = document.getElementById('webgl-canvas');
@@ -10,28 +11,39 @@ const errBox = document.getElementById('err');
 const stats  = document.getElementById('stats');
 const $ = id => document.getElementById(id);
 
-// Reflection coefficients of the material, constant for the whole surface.
-const Ka = [0.10, 0.11, 0.15];
-const Kd = [0.30, 0.52, 0.85];
-const Ks = [0.85, 0.85, 0.80];
+// Reflection coefficients. The diffuse and specular ones are now weights on
+// top of the texture samples rather than the colour itself.
+const Ka = [0.16, 0.16, 0.18];
+const Kd = [0.95, 0.95, 0.95];
+const Ks = [1.00, 0.98, 0.92];
 
-function main() {
+// Variant 11 is odd, so Gram-Schmidt keeps the tangent and corrects the
+// normal. The choice is a compile-time #define rather than a uniform: it
+// changes which branch exists in the shader, not a value inside it.
+const GRAM_SCHMIDT_DEFINE = 'PRIORITIZE_TANGENT';
+
+async function main() {
     const gl = canvas.getContext('webgl', { antialias: true, depth: true });
     if (!gl) throw new Error('WebGL 1.0 is not available in this browser.');
 
-    // Both shading models are compiled once at start-up; switching the
-    // selector only swaps which program is bound.
-    const programs = {
-        gouraud: build(gl, []),
-        phong:   build(gl, ['PHONG']),
-    };
+    const program = createProgram(gl,
+        withDefines(vertexShader,   [GRAM_SCHMIDT_DEFINE]),
+        withDefines(fragmentShader, [GRAM_SCHMIDT_DEFINE]));
+    const { attribs, uniforms } = introspect(gl, program);
+
+    const textures = await loadTextures(gl, {
+        diffuse:  'textures/diffuse.png',
+        specular: 'textures/specular.png',
+        normal:   'textures/normal.png',
+    });
 
     const model = new Model(gl);
     const orbit = new Orbit(canvas, () => {});
 
     const ui = {
-        nu: $('nu'), nv: $('nv'), shading: $('shading'), normalMode: $('normalMode'),
-        shine: $('shine'), lr: $('lr'), ly: $('ly'), ls: $('ls'),
+        nu: $('nu'), nv: $('nv'), useNormal: $('useNormal'),
+        texScale: $('texScale'), shine: $('shine'),
+        lr: $('lr'), ly: $('ly'), ls: $('ls'),
         alpha: $('alpha'), k: $('k'), c: $('c'),
     };
 
@@ -42,6 +54,7 @@ function main() {
 
         $('out-nu').textContent    = ui.nu.value;
         $('out-nv').textContent    = ui.nv.value;
+        $('out-ts').textContent    = (+ui.texScale.value).toFixed(1);
         $('out-shine').textContent = ui.shine.value;
         $('out-lr').textContent    = (+ui.lr.value).toFixed(1);
         $('out-ly').textContent    = (+ui.ly.value).toFixed(1);
@@ -50,7 +63,9 @@ function main() {
         $('out-k').textContent     = ui.k.value;
         $('out-c').textContent     = (+ui.c.value).toFixed(1);
 
-        model.build(+ui.nu.value, +ui.nv.value, domain, ui.normalMode.value);
+        // The analytic normal is the one required by the variant in PA2 and
+        // it stays the geometric normal that the tangent basis is built on.
+        model.build(+ui.nu.value, +ui.nv.value, domain, 'analytic');
         stats.textContent = `${model.vertexCount} vertices, ` +
                             `${model.triangleCount} triangles`;
     }
@@ -58,8 +73,7 @@ function main() {
     const start = performance.now();
 
     function frame() {
-        const t = (performance.now() - start) / 1000;
-        draw(t);
+        draw((performance.now() - start) / 1000);
         requestAnimationFrame(frame);
     }
 
@@ -68,7 +82,7 @@ function main() {
         gl.viewport(0, 0, canvas.width, canvas.height);
         gl.clearColor(0.078, 0.086, 0.102, 1.0);
         gl.enable(gl.DEPTH_TEST);
-        gl.disable(gl.CULL_FACE);        // open surface: both sides are drawn
+        gl.disable(gl.CULL_FACE);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
         const rot = M.multiply(M.rotationX(orbit.pitch), M.rotationY(orbit.yaw));
@@ -76,28 +90,33 @@ function main() {
         const projection = M.perspective(Math.PI / 4,
                                          canvas.width / canvas.height, 0.1, 100);
 
-        // The point light travels on a circle around the surface, in the same
-        // space as the surface itself, and is then carried into eye space by
-        // the model-view matrix. Passing world coordinates straight to the
-        // shader would make the light rotate together with the object.
-        const a = t * +ui.ls.value;
-        const R = +ui.lr.value;
-        const lightWorld = [R * Math.cos(a), +ui.ly.value, R * Math.sin(a)];
-        const lightEye = M.transformPoint(modelView, lightWorld);
+        const a = t * +ui.ls.value, R = +ui.lr.value;
+        const lightEye = M.transformPoint(modelView,
+            [R * Math.cos(a), +ui.ly.value, R * Math.sin(a)]);
 
-        const prog = programs[ui.shading.value];
-        gl.useProgram(prog.program);
-        const u = prog.uniforms;
-        gl.uniformMatrix4fv(u.uModelView, false, modelView);
-        gl.uniformMatrix4fv(u.uProjection, false, projection);
-        gl.uniformMatrix3fv(u.uNormalMatrix, false, M.normalMatrix(modelView));
-        gl.uniform3fv(u.uLightPos, lightEye);
-        gl.uniform3fv(u.uKa, Ka);
-        gl.uniform3fv(u.uKd, Kd);
-        gl.uniform3fv(u.uKs, Ks);
-        gl.uniform1f(u.uShininess, +ui.shine.value);
+        gl.useProgram(program);
+        gl.uniformMatrix4fv(uniforms.uModelView, false, modelView);
+        gl.uniformMatrix4fv(uniforms.uProjection, false, projection);
+        gl.uniformMatrix3fv(uniforms.uNormalMatrix, false, M.normalMatrix(modelView));
+        gl.uniform3fv(uniforms.uLightPos, lightEye);
+        gl.uniform3fv(uniforms.uKa, Ka);
+        gl.uniform3fv(uniforms.uKd, Kd);
+        gl.uniform3fv(uniforms.uKs, Ks);
+        gl.uniform1f(uniforms.uShininess, +ui.shine.value);
+        gl.uniform1f(uniforms.uTexScale, +ui.texScale.value);
+        gl.uniform1i(uniforms.uUseNormalMap, ui.useNormal.checked ? 1 : 0);
 
-        model.draw(prog.attribs.aVertex, prog.attribs.aNormal);
+        // One texture unit per sampler; the uniform holds the unit number.
+        const units = [['uDiffuseTex', textures.diffuse],
+                       ['uSpecularTex', textures.specular],
+                       ['uNormalTex', textures.normal]];
+        units.forEach(([name, tex], i) => {
+            gl.activeTexture(gl.TEXTURE0 + i);
+            gl.bindTexture(gl.TEXTURE_2D, tex);
+            gl.uniform1i(uniforms[name], i);
+        });
+
+        model.draw(attribs);
     }
 
     for (const el of Object.values(ui)) {
@@ -109,16 +128,7 @@ function main() {
     frame();
 }
 
-function build(gl, defines) {
-    const program = createProgram(gl,
-        withDefines(vertexShader, defines),
-        withDefines(fragmentShader, defines));
-    return { program, ...introspect(gl, program) };
-}
-
-try {
-    main();
-} catch (e) {
+main().catch(e => {
     errBox.textContent = e.message;
     console.error(e);
-}
+});

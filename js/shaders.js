@@ -1,77 +1,41 @@
-// GLSL ES 1.00. One source pair serves both shading models; `#define PHONG`
-// is prepended by withDefines() to switch between them.
+// GLSL ES 1.00 — ControlTask.
 //
-// Gouraud: the intensity is evaluated at the vertices and the resulting colour
-//          is interpolated across the triangle by the hardware.
-// Phong:   the normal and the eye-space position are interpolated instead
-//          (`varying`), and the intensity is evaluated per fragment.
-// Variant 11 requires Phong; Gouraud stays available for comparison.
+// Three textures are applied to the surface:
+//   uDiffuseTex  modulates the diffuse term,
+//   uSpecularTex modulates the specular term,
+//   uNormalTex   supplies the per-pixel normal in tangent space.
 //
-// Every uniform and varying carries an explicit precision qualifier. The
-// default float precision is highp in a vertex shader but only mediump in a
-// fragment shader, so anything shared between the two stages must say which
-// precision it uses or linking fails with a precision mismatch.
-
-// Shared lighting code. uLightPos arrives already multiplied by the
-// model-view matrix, so every quantity here is in eye space.
-const LIGHTING = `
-uniform mediump vec3  uLightPos;
-uniform mediump vec3  uKa;
-uniform mediump vec3  uKd;
-uniform mediump vec3  uKs;
-uniform mediump float uShininess;
-
-mediump vec3 lighting(mediump vec3 n, mediump vec3 pos) {
-    mediump vec3 N = normalize(n);
-
-    // The cylindroid is an open ruled surface, so its back side is visible.
-    // Flipping the normal towards the viewer lights both sides instead of
-    // leaving the far one black.
-    if (N.z < 0.0) N = -N;
-
-    mediump vec3 L = normalize(uLightPos - pos);
-
-    // Global viewer model: the direction to the eye is taken as a constant
-    // +Z instead of normalize(-pos), which is the simplification the course
-    // notes allow.
-    mediump vec3 V = vec3(0.0, 0.0, 1.0);
-    mediump vec3 R = reflect(-L, N);
-
-    mediump float diffuse  = max(dot(N, L), 0.0);
-    mediump float specular = diffuse > 0.0
-                           ? pow(max(dot(R, V), 0.0), uShininess)
-                           : 0.0;
-
-    return uKa + uKd * diffuse + uKs * specular;
-}
-`;
+// Lighting is evaluated per fragment (Phong shading, variant 11).
+//
+// Every uniform and varying carries an explicit precision qualifier: the
+// default float precision is highp in the vertex stage but mediump in the
+// fragment stage, and a shared declaration that does not say which it uses
+// makes linking fail with a precision mismatch.
 
 export const vertexShader = `
 attribute vec3 aVertex;
 attribute vec3 aNormal;
+attribute vec3 aTangent;
+attribute vec2 aTexCoord;
 
 uniform mat4 uModelView;
 uniform mat4 uProjection;
 uniform mat3 uNormalMatrix;
 
 varying mediump vec3 vNormal;
+varying mediump vec3 vTangent;
 varying mediump vec3 vPosition;
-varying mediump vec3 vColor;
-
-${LIGHTING}
+varying mediump vec2 vTexCoord;
 
 void main() {
     vec4 eye = uModelView * vec4(aVertex, 1.0);
-    vec3 n   = uNormalMatrix * aNormal;
 
+    // Both the normal and the tangent are direction vectors attached to the
+    // surface, so both go through the normal matrix.
+    vNormal   = uNormalMatrix * aNormal;
+    vTangent  = uNormalMatrix * aTangent;
     vPosition = eye.xyz;
-    vNormal   = n;
-
-#ifdef PHONG
-    vColor = vec3(0.0);
-#else
-    vColor = lighting(n, eye.xyz);
-#endif
+    vTexCoord = aTexCoord;
 
     gl_Position = uProjection * eye;
 }
@@ -81,24 +45,81 @@ export const fragmentShader = `
 precision mediump float;
 
 varying mediump vec3 vNormal;
+varying mediump vec3 vTangent;
 varying mediump vec3 vPosition;
-varying mediump vec3 vColor;
+varying mediump vec2 vTexCoord;
 
-${LIGHTING}
+uniform sampler2D uDiffuseTex;
+uniform sampler2D uSpecularTex;
+uniform sampler2D uNormalTex;
+
+uniform mediump vec3  uLightPos;      // eye space
+uniform mediump vec3  uKa;
+uniform mediump vec3  uKd;
+uniform mediump vec3  uKs;
+uniform mediump float uShininess;
+uniform mediump float uTexScale;
+uniform bool          uUseNormalMap;
 
 void main() {
-#ifdef PHONG
-    // The interpolated normal is not unit length — lighting() normalizes it.
-    mediump vec3 c = lighting(vNormal, vPosition);
+    mediump vec2 st = vTexCoord * uTexScale;
+
+    // --- tangent basis ---------------------------------------------------
+    // Interpolation across a triangle destroys both the unit length and the
+    // mutual orthogonality of N and T, so the basis is rebuilt per fragment.
+    mediump vec3 N = normalize(vNormal);
+    mediump vec3 T = normalize(vTangent);
+
+#ifdef PRIORITIZE_TANGENT
+    // Variant 11: the tangent is kept exactly as interpolated and the normal
+    // is projected onto the plane perpendicular to it,
+    //     N' = normalize(N - (N . T) T).
+    // The texture then stays locked to the parameter direction, at the cost
+    // of a normal that can drift from the true surface normal where the
+    // parametrization is strongly skewed.
+    N = normalize(N - dot(N, T) * T);
 #else
-    mediump vec3 c = vColor;
+    // The alternative: the normal is kept and the tangent is corrected,
+    //     T' = normalize(T - (T . N) N).
+    // Shading stays exact, but the texture direction can shear.
+    T = normalize(T - dot(T, N) * N);
 #endif
-    gl_FragColor = vec4(c, 1.0);
+
+    mediump vec3 B = cross(N, T);
+    mediump mat3 TBN = mat3(T, B, N);
+
+    // --- per-pixel normal -------------------------------------------------
+    mediump vec3 Nshade = N;
+    if (uUseNormalMap) {
+        mediump vec3 nt = texture2D(uNormalTex, st).rgb * 2.0 - 1.0;
+        Nshade = normalize(TBN * nt);
+    }
+
+    // The cylindroid is an open ruled surface, so its far side is visible;
+    // turning the shading normal towards the viewer lights both sides.
+    if (Nshade.z < 0.0) Nshade = -Nshade;
+
+    // --- lighting ---------------------------------------------------------
+    mediump vec3 L = normalize(uLightPos - vPosition);
+    mediump vec3 V = vec3(0.0, 0.0, 1.0);          // global viewer model
+    mediump vec3 R = reflect(-L, Nshade);
+
+    mediump float diffuse  = max(dot(Nshade, L), 0.0);
+    mediump float specular = diffuse > 0.0
+                           ? pow(max(dot(R, V), 0.0), uShininess)
+                           : 0.0;
+
+    mediump vec3 albedo   = texture2D(uDiffuseTex,  st).rgb;
+    mediump float specMap = texture2D(uSpecularTex, st).r;
+
+    mediump vec3 color = uKa * albedo
+                       + uKd * albedo  * diffuse
+                       + uKs * specMap * specular;
+
+    gl_FragColor = vec4(color, 1.0);
 }
 `;
 
-// The GLSL ES 1.00 preprocessor accepts #define at the top of the source,
-// so the two shading models need no duplicated source files.
 export function withDefines(source, defines) {
     return defines.map(d => `#define ${d}\n`).join('') + source;
 }

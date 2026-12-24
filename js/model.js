@@ -37,6 +37,8 @@ export class Model {
         this.gl = gl;
         this.vertexBuffer = null;
         this.normalBuffer = null;
+        this.tangentBuffer = null;
+        this.texCoordBuffer = null;
         this.indexBuffer = null;
         this.indexCount = 0;
         this.vertexCount = 0;
@@ -50,6 +52,8 @@ export class Model {
 
         const positions = new Float32Array(count * 3);
         const normals   = new Float32Array(count * 3);
+        const tangents  = new Float32Array(count * 3);
+        const texCoords = new Float32Array(count * 2);
         const us = new Float32Array(count), vs = new Float32Array(count);
 
         for (let i = 0; i < nI; i++) {
@@ -60,6 +64,19 @@ export class Model {
                 const P = point(u, v);
                 positions[k * 3] = P[0]; positions[k * 3 + 1] = P[1]; positions[k * 3 + 2] = P[2];
                 us[k] = u; vs[k] = v;
+
+                // The parameter domain is mapped straight onto the unit
+                // texture square, so s grows with u and t grows with v.
+                texCoords[k * 2]     = i / nu;
+                texCoords[k * 2 + 1] = j / nv;
+
+                // Tangent = direction in which the texture coordinate s grows,
+                // which by the mapping above is the direction of dP/du.
+                const T = dPdu(u, v);
+                const tl = Math.hypot(T[0], T[1], T[2]) || 1;
+                tangents[k * 3] = T[0] / tl;
+                tangents[k * 3 + 1] = T[1] / tl;
+                tangents[k * 3 + 2] = T[2] / tl;
             }
         }
 
@@ -85,12 +102,15 @@ export class Model {
         }
 
         const gl = this.gl;
-        for (const b of [this.vertexBuffer, this.normalBuffer, this.indexBuffer]) {
+        for (const b of [this.vertexBuffer, this.normalBuffer, this.tangentBuffer,
+                         this.texCoordBuffer, this.indexBuffer]) {
             if (b) gl.deleteBuffer(b);
         }
-        this.vertexBuffer = staticBuffer(gl, gl.ARRAY_BUFFER, positions);
-        this.normalBuffer = staticBuffer(gl, gl.ARRAY_BUFFER, normals);
-        this.indexBuffer  = staticBuffer(gl, gl.ELEMENT_ARRAY_BUFFER, indices);
+        this.vertexBuffer   = staticBuffer(gl, gl.ARRAY_BUFFER, positions);
+        this.normalBuffer   = staticBuffer(gl, gl.ARRAY_BUFFER, normals);
+        this.tangentBuffer  = staticBuffer(gl, gl.ARRAY_BUFFER, tangents);
+        this.texCoordBuffer = staticBuffer(gl, gl.ARRAY_BUFFER, texCoords);
+        this.indexBuffer    = staticBuffer(gl, gl.ELEMENT_ARRAY_BUFFER, indices);
         this.indexCount   = indices.length;
         this.vertexCount  = count;
         this.triangleCount = indices.length / 3;
@@ -147,15 +167,18 @@ export class Model {
         }
     }
 
-    draw(aVertex, aNormal) {
+    draw(attribs) {
         const gl = this.gl;
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.vertexBuffer);
-        gl.enableVertexAttribArray(aVertex);
-        gl.vertexAttribPointer(aVertex, 3, gl.FLOAT, false, 0, 0);
-
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.normalBuffer);
-        gl.enableVertexAttribArray(aNormal);
-        gl.vertexAttribPointer(aNormal, 3, gl.FLOAT, false, 0, 0);
+        const bind = (loc, buffer, size) => {
+            if (loc === undefined || loc < 0) return;
+            gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+            gl.enableVertexAttribArray(loc);
+            gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
+        };
+        bind(attribs.aVertex,   this.vertexBuffer,   3);
+        bind(attribs.aNormal,   this.normalBuffer,   3);
+        bind(attribs.aTangent,  this.tangentBuffer,  3);
+        bind(attribs.aTexCoord, this.texCoordBuffer, 2);
 
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indexBuffer);
         gl.drawElements(gl.TRIANGLES, this.indexCount, gl.UNSIGNED_SHORT, 0);
