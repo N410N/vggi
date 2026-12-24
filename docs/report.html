@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CGW — Operations on texture coordinates</title>
+<style>
+@page { size: A4; margin: 20mm 18mm; }
+html { font-size: 11pt; }
+body { font-family: "Times New Roman", Times, serif; line-height: 1.45;
+       color: #000; margin: 0; text-align: justify; }
+h1, h2, h3 { font-family: inherit; font-weight: bold; text-align: left; }
+h2 { font-size: 13pt; margin: 0 0 .6em; page-break-after: avoid; }
+h3 { font-size: 11pt; margin: 1.1em 0 .4em; page-break-after: avoid; }
+p { margin: 0 0 .55em; text-indent: 1.25em; }
+p.flush, li p { text-indent: 0; }
+section { page-break-before: always; }
+.title { page-break-before: avoid; height: 257mm; display: flex;
+         flex-direction: column; text-align: center; }
+.title .top { font-size: 12pt; line-height: 1.5; }
+.title .mid { margin-top: auto; margin-bottom: auto; }
+.title .work { font-size: 16pt; font-weight: bold; margin: .4em 0; }
+.title .bottom { margin-top: auto; text-align: right; font-size: 12pt; line-height: 1.7; }
+.fill { display: inline-block; min-width: 55mm; border-bottom: .6pt solid #000; }
+figure { margin: .9em 0; page-break-inside: avoid; text-align: center; }
+figure img { width: 100%; border: .6pt solid #777; }
+figcaption { font-size: 9.5pt; margin-top: .3em; text-align: left; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm 5mm;
+        page-break-inside: avoid; margin: .8em 0; }
+.grid figure { margin: 0; }
+table { border-collapse: collapse; width: 100%; margin: .7em 0; font-size: 10.5pt; }
+th, td { border: .6pt solid #000; padding: 3pt 5pt; text-align: left; vertical-align: top; }
+th { background: #eee; }
+pre { font-family: Consolas, "Courier New", monospace; font-size: 8.6pt;
+      line-height: 1.3; border: .6pt solid #999; padding: 5pt 7pt; margin: .5em 0;
+      white-space: pre-wrap; page-break-inside: avoid; background: #fbfbfb; }
+code { font-family: Consolas, "Courier New", monospace; font-size: 9.6pt; }
+.eq { text-align: center; margin: .7em 0; font-style: italic; }
+ul, ol { margin: .3em 0 .6em; padding-left: 1.4em; }
+li { margin-bottom: .18em; }
+.caption-code { font-size: 10pt; text-align: center; margin: -.2em 0 .8em; }
+</style>
+</head>
+<body>
+
+<div class="title">
+  <div class="top">
+    National Technical University of Ukraine<br>
+    &ldquo;Igor Sikorsky Kyiv Polytechnic Institute&rdquo;<br><br>
+    Faculty / Institute <span class="fill"></span><br>
+    Department <span class="fill"></span>
+  </div>
+
+  <div class="mid">
+    <div>Visualization of Graphical and Geometric Information</div>
+    <div class="work">Calculation and Graphics Work</div>
+    <div class="work" style="font-size:14pt">Operations on Texture Coordinates</div>
+    <div>Variant 11 &mdash; Twice Oblique Trochoid Cylindroid</div>
+  </div>
+
+  <div class="bottom">
+    Performed by: Movchan Anastasiia, group TR-62mp<br>
+    Checked by: <span class="fill"></span><br>
+    Kyiv &mdash; 2026
+  </div>
+</div>
+
+<section>
+<h2>1 Task</h2>
+
+<p class="flush">Scale and rotate a texture around a user specified point. Variant 11 is odd,
+so the operation to implement is scaling of the texture coordinates.</p>
+
+<p class="flush">The work extends the Control task and keeps its texture mapping unchanged.
+The requirements are:</p>
+
+<ul>
+<li>reuse the texture mapping of the Control task;</li>
+<li>scale the texture coordinates about a point specified by the user;</li>
+<li>allow that point to be moved over the surface in (u,&nbsp;v) space from the keyboard:
+    keys <code>A</code> and <code>D</code> along the parameter u, keys <code>W</code> and
+    <code>S</code> along the parameter v.</li>
+</ul>
+
+<p>The surface of variant 11 is a twice oblique trochoid cylindroid. It is a ruled surface
+formed by a straight generatrix l that rotates about an axis J while that axis translates
+along Ox. The generatrix meets the axis at the angle &alpha;. Its parametric equations are
+taken from the Encyclopedia of Analytical Surfaces, section 1.2.2:</p>
+
+<div class="eq">
+x(u,v) = c&middot;u + v&middot;(sin u + b&middot;cos u&middot;cos &theta;)<br>
+y(u,v) = v&middot;b&middot;sin &theta;<br>
+z(u,v) = H + v&middot;(b&middot;sin u&middot;cos &theta; &minus; cos u)
+</div>
+
+<p class="flush">where &theta; = p&middot;u + &theta;<sub>0</sub>, p = k&pi; with integer k,
+b = tan&nbsp;&alpha;, and &minus;1 &le; u &le; 1. The parameter c controls the translation of
+the axis, H is the height of the point where the generatrix meets the axis, and
+&theta;<sub>0</sub> is the initial position of the generatrix. The coordinate lines v are the
+rectilinear generatrices of the cylindroid.</p>
+
+<p>The equations were checked before use. Writing a surface point as P = S + v&middot;d with
+S = (cu, 0, H) gives a direction vector d whose squared length is 1 + b<sup>2</sup>, which
+equals the coefficient B<sup>2</sup> = 1/cos<sup>2</sup>&alpha; of the first fundamental form
+printed in the same section. This fixes the signs in the equations, which are otherwise easy
+to misread.</p>
+
+<p>The surface carries three textures inherited from the Control task: a diffuse texture that
+modulates the diffuse component, a specular texture that modulates the specular component, and
+a normal map that supplies the per-pixel normal. Lighting is evaluated per fragment, and the
+tangent basis is orthogonalized with the Gram-Schmidt process giving priority to the tangent,
+as variant 11 requires.</p>
+</section>
+
+<section>
+<h2>2 Theory</h2>
+
+<h3>2.1 Texture coordinates</h3>
+
+<p class="flush">A texture is addressed by a pair of coordinates (s,&nbsp;t) that are attached to
+the vertices of the mesh and interpolated across each triangle. The sampler reads the texel at
+the interpolated coordinate, so the image is carried by the parametrization rather than by the
+geometry. Changing the coordinates therefore moves the image over the surface without touching
+a single vertex position.</p>
+
+<p>Here the parameter domain of the surface is mapped onto the unit square directly:
+s = (u &minus; u<sub>min</sub>)/(u<sub>max</sub> &minus; u<sub>min</sub>) and
+t = (v &minus; v<sub>min</sub>)/(v<sub>max</sub> &minus; v<sub>min</sub>). The mapping is linear
+in the parameters, which makes the direction of growth of s coincide with the direction of
+&part;P/&part;u. That is what allows the tangent of the TBN basis to be taken as the normalized
+&part;P/&part;u without any extra work.</p>
+
+<h3>2.2 Affine transforms in texture space</h3>
+
+<p class="flush">Texture space is a plane, so the transforms applied to it are the ordinary
+affine transforms of the plane. Written in homogeneous coordinates they become 3&times;3
+matrices acting on the column (s, t, 1)<sup>T</sup>. Scaling by a factor k and translation by a
+vector (c<sub>x</sub>, c<sub>y</sub>) are</p>
+
+<pre>        | k  0  0 |                 | 1  0  cx |
+S(k) =  | 0  k  0 |        T(c) =   | 0  1  cy |
+        | 0  0  1 |                 | 0  0  1  |</pre>
+
+<p class="flush">with the matrices written in row form here and stored column-major in the
+program, because that is the layout <code>uniformMatrix3fv</code> expects.</p>
+
+<h3>2.3 A transform about an arbitrary point</h3>
+
+<p class="flush">S(k) alone scales about the origin of texture space. Scaling about an
+arbitrary point c is obtained by conjugating it with a translation: move c to the origin,
+scale, then move back.</p>
+
+<div class="eq">M = T(c) &middot; S(k) &middot; T(&minus;c)</div>
+
+<p class="flush">Multiplying out gives</p>
+
+<div class="eq">s&prime; = k&middot;s + c<sub>x</sub>(1 &minus; k),&nbsp;&nbsp;&nbsp;
+                 t&prime; = k&middot;t + c<sub>y</sub>(1 &minus; k)</div>
+
+<p class="flush">The point c is the fixed point of M: substituting s = c<sub>x</sub> returns
+k&middot;c<sub>x</sub> + c<sub>x</sub> &minus; k&middot;c<sub>x</sub> = c<sub>x</sub>. Every
+other point moves along the ray joining it to c, and its distance from c is multiplied by k.
+This is the property that makes the transform readable on screen: the texture appears to grow
+or shrink while one chosen place on the surface stays still.</p>
+
+<p>The order of the three factors is not interchangeable. Matrix multiplication is not
+commutative, and in particular S(k)&middot;T(&minus;c)&middot;T(c) collapses to S(k), which
+scales about the origin of texture space instead of about c. The rotation counterpart,
+M = T(c)&middot;R(&alpha;)&middot;T(&minus;c), is built the same way and is what even variants
+require; it is implemented in the same module for comparison but is not used by variant 11.</p>
+
+<h3>2.4 Effect on sampling</h3>
+
+<p class="flush">Scaling the coordinates by k makes one unit of surface cover k times more
+texture, so the image appears k times smaller. k &gt; 1 is a minification and k &lt; 1 a
+magnification. The two cases are filtered differently. Under minification several texels fall
+inside one pixel and the sampler uses the mipmap chain, selecting the level from the screen
+space derivatives of the coordinates; under magnification one texel spans several pixels and
+bilinear interpolation between texels dominates. Because the level of detail is chosen from the
+derivatives and the transform multiplies those derivatives by k, the mipmap level shifts
+automatically with k and no explicit bias is needed.</p>
+
+<p>Scaling also pushes the coordinates outside the unit square, which is where the wrap mode
+matters. The textures are set to <code>REPEAT</code>, so the image tiles instead of smearing the
+border texel, and this requires power-of-two dimensions in WebGL&nbsp;1.0. A separate tiling
+factor is applied to the coordinates before the transform; it sets how many copies of the
+texture cover the patch at k = 1. The centre of the scaling has to be expressed in the same
+tiled space, otherwise the fixed point drifts away from the marker as the tiling changes.</p>
+</section>
+
+<section>
+<h2>3 Implementation</h2>
+
+<h3>3.1 Structure</h3>
+
+<p class="flush">The program is written in JavaScript against the WebGL 1.0 API with no
+libraries and no build step. The modules are:</p>
+
+<table>
+<tr><th>Module</th><th>Responsibility</th></tr>
+<tr><td><code>surface.js</code></td><td>parametric equations, the partial derivatives &part;P/&part;u and &part;P/&part;v, the analytic normal</td></tr>
+<tr><td><code>model.js</code></td><td>tessellation into a grid, vertex, normal, tangent and texture-coordinate buffers, the index buffer</td></tr>
+<tr><td><code>matrix.js</code></td><td>4&times;4 and 3&times;3 matrix arithmetic, the projection, the normal matrix, the texture-space transforms</td></tr>
+<tr><td><code>shaders.js</code></td><td>GLSL sources for the surface and for the marker</td></tr>
+<tr><td><code>texture.js</code></td><td>asynchronous image loading and texture parameters</td></tr>
+<tr><td><code>pivot.js</code></td><td>the user-specified point and its keyboard control</td></tr>
+<tr><td><code>marker.js</code></td><td>the point sprite drawn at that point</td></tr>
+<tr><td><code>main.js</code></td><td>initialization, the interface, the render loop</td></tr>
+</table>
+
+<h3>3.2 Where the transform is applied</h3>
+
+<p class="flush">The transform can be applied in two places: on the processor, by rewriting the
+texture-coordinate buffer, or on the graphics card, by passing a matrix to the shader. The
+second was chosen. The point moves continuously while a key is held and the factor changes
+while the slider is dragged, so a processor-side implementation would have to rebuild and
+re-upload a buffer of 2&middot;(n<sub>u</sub>+1)&middot;(n<sub>v</sub>+1) floats on every frame
+&mdash; 6642 floats at the default granularity. The matrix form uploads nine floats instead,
+and the multiplication itself is work the fragment stage is built for.</p>
+
+<p>The matrix is assembled once per frame in <code>texScaleAbout</code> and sent as a
+<code>mat3</code> uniform. The fragment shader applies the tiling factor first and the matrix
+second:</p>
+
+<pre>vec3 st3 = uTexMatrix * vec3(vTexCoord * uTexScale, 1.0);
+vec2 st  = st3.xy;</pre>
+
+<p class="flush">and the centre passed into <code>texScaleAbout</code> is multiplied by the same
+tiling factor on the processor side so that both live in one space.</p>
+
+<h3>3.3 The point and its marker</h3>
+
+<p class="flush">The point is stored in normalized coordinates s, t &isin; [0,&nbsp;1], the same
+numbers the model writes into the texture-coordinate buffer. One pair of values therefore serves
+both as the centre of the transform and, after the linear map back to (u,&nbsp;v), as the
+argument of P(u,&nbsp;v) for the marker. The marker is a single-vertex point sprite; the
+fragment shader discards the fragments outside the inscribed circle of the sprite, which turns
+the square point into a round dot. It is drawn with the depth test disabled, because a marker
+lying exactly on the surface would otherwise fight with the triangles underneath it.</p>
+
+<p>The keyboard handler records which of the four keys are held rather than acting on the
+key-down event, so movement is continuous and two opposite keys cancel. The step is multiplied
+by the frame time, which keeps the speed independent of the frame rate, and the result is
+clamped to [0,&nbsp;1]. Clamping rather than wrapping is deliberate: the point marks a place on
+a finite patch, and wrapping would make it jump from one edge to the other.</p>
+
+<h3>3.4 Lighting and the tangent basis</h3>
+
+<p class="flush">The lighting inherited from the Control task is unchanged. The point light
+travels on a circle around the surface; its position is multiplied by the model-view matrix
+before it reaches the shader, so it stays still in the scene while the object is rotated by the
+mouse. Normals and tangents are transformed by the inverse transpose of the upper-left
+3&times;3 block of the model-view matrix.</p>
+
+<p>Interpolation across a triangle destroys both the unit length and the mutual orthogonality
+of the normal and the tangent, so the basis is rebuilt in the fragment shader. Variant 11 is
+odd, which means the tangent is kept and the normal is corrected:
+N&prime; = normalize(N &minus; (N&middot;T)&nbsp;T). The binormal is then B = N&prime; &times; T.
+Keeping the tangent locks the texture to the parameter direction at the cost of a shading
+normal that can drift from the true one where the parametrization is strongly skewed; the
+opposite choice keeps shading exact but lets the texture shear.</p>
+
+<h3>3.5 Checks</h3>
+
+<p class="flush">Three scripts under <code>tools/</code> are run with Node. The first compares
+the hand-derived partial derivatives against central finite differences and
+|&part;P/&part;v|<sup>2</sup> against the book&rsquo;s B<sup>2</sup>; the largest disagreement is
+7.7&middot;10<sup>&minus;10</sup>. The second checks that the point is the fixed point of both
+texture transforms, that a factor of 2 doubles the distance from it, and that k = 1 gives the
+identity; the tolerance is 10<sup>&minus;6</sup> because the matrices are stored as 32-bit
+floats and the fixed point returns to itself only to about 10<sup>&minus;8</sup>. The third
+drives the keyboard logic against a stub for the window object and checks movement, cancelling
+of opposite keys, clamping at both ends, and the map from (s,&nbsp;t) to (u,&nbsp;v).</p>
+</section>
+
+<section>
+<h2>4 User instructions</h2>
+
+<p class="flush">The program needs no installation. It must be served over HTTP rather than
+opened as a file, because the browser refuses to load ES modules from the
+<code>file://</code> scheme. Either open <code>index.html</code> through the Visual Studio Code
+Live Server extension, or run <code>node tools/serve.mjs 8080</code> and open
+<code>http://localhost:8080/</code>.</p>
+
+<table>
+<tr><th>Control</th><th>Action</th></tr>
+<tr><td><code>A</code> / <code>D</code></td><td>move the point along the parameter u</td></tr>
+<tr><td><code>W</code> / <code>S</code></td><td>move the point along the parameter v</td></tr>
+<tr><td>Factor k</td><td>scaling factor of the texture coordinates about the point</td></tr>
+<tr><td>Tiling</td><td>number of copies of the texture over the patch at k = 1</td></tr>
+<tr><td>normal map</td><td>switches the per-pixel normals on and off</td></tr>
+<tr><td>Shininess</td><td>exponent of the specular term</td></tr>
+<tr><td>U / V direction</td><td>granularity of the tessellation</td></tr>
+<tr><td>Orbit radius, Height, Speed</td><td>the circular path of the point light</td></tr>
+<tr><td>&alpha;, k, c</td><td>geometric parameters of the cylindroid</td></tr>
+<tr><td>Drag, wheel</td><td>rotate the model, zoom</td></tr>
+</table>
+
+<p>The line under the keyboard hint shows the current position of the point both in normalized
+coordinates and in the parameters of the surface, so the value used by the transform can be read
+off directly.</p>
+
+<div class="grid">
+  <figure>
+    <img src="img/fig_k1.png" alt="">
+    <figcaption>Figure 1 &mdash; Point at the centre of the patch, k = 1. The matrix is the
+    identity and the texture is in its unscaled position.</figcaption>
+  </figure>
+  <figure>
+    <img src="img/fig_k25.png" alt="">
+    <figcaption>Figure 2 &mdash; The same point, k = 2.5. The coordinates are stretched away
+    from the point, so the texture is reduced and repeats more often.</figcaption>
+  </figure>
+  <figure>
+    <img src="img/fig_k04.png" alt="">
+    <figcaption>Figure 3 &mdash; The same point, k = 0.4. The coordinates contract towards the
+    point and the texture is magnified.</figcaption>
+  </figure>
+  <figure>
+    <img src="img/fig_moved.png" alt="">
+    <figcaption>Figure 4 &mdash; Point moved with <code>A</code> and <code>W</code> to
+    s,&nbsp;t = 0.18,&nbsp;0.80, k = 2.5. The centre of the scaling has followed the
+    marker.</figcaption>
+  </figure>
+</div>
+
+<p>In all four figures the tiling factor is 3 and the geometric parameters are
+&alpha; = 45&deg;, k = 2, c = 1.5. The green dot is the marker drawn at P(u,&nbsp;v). Comparing
+the first three shows that only the density of the pattern changes while the marker keeps the
+same place on the surface, which is the fixed-point property of the transform.</p>
+
+</section>
+
+<section>
+<h2>5 Source code</h2>
+
+<p class="flush">The texture-space transform, from <code>js/matrix.js</code>:</p>
+
+<pre>// Scaling of texture coordinates about an arbitrary point c, as the
+// composition of three elementary transforms:
+//
+//     M = T(c) * S(k) * T(-c)
+//
+// i.e. move c to the origin, scale, move back. Written out:
+//
+//     s' = k*s + cx*(1 - k)
+//     t' = k*t + cy*(1 - k)
+//
+// Order matters: S(k) * T(-c) * T(c) would collapse to a plain S(k) and the
+// texture would scale about the origin of the texture space instead.
+// Returned column-major, the layout uniformMatrix3fv expects.
+export function texScaleAbout(cx, cy, k) {
+    return new Float32Array([
+        k,              0,              0,
+        0,              k,              0,
+        cx * (1 - k),   cy * (1 - k),   1,
+    ]);
+}</pre>
+<p class="caption-code">Listing 1 &mdash; Construction of the transform matrix</p>
+
+<p class="flush">Application of the matrix and the tangent basis, from the fragment shader in
+<code>js/shaders.js</code>:</p>
+
+<pre>// Tiling first, then the scaling about the point: the point is given in
+// the same tiled space, so the two compose in this order.
+mediump vec3 st3 = uTexMatrix * vec3(vTexCoord * uTexScale, 1.0);
+mediump vec2 st = st3.xy;
+
+// Interpolation across a triangle destroys both the unit length and the
+// mutual orthogonality of N and T, so the basis is rebuilt per fragment.
+mediump vec3 N = normalize(vNormal);
+mediump vec3 T = normalize(vTangent);
+
+#ifdef PRIORITIZE_TANGENT
+    // Variant 11: the tangent is kept exactly as interpolated and the
+    // normal is projected onto the plane perpendicular to it.
+    N = normalize(N - dot(N, T) * T);
+#else
+    T = normalize(T - dot(T, N) * N);
+#endif
+
+mediump vec3 B = cross(N, T);
+mediump mat3 TBN = mat3(T, B, N);
+
+mediump vec3 Nshade = N;
+if (uUseNormalMap) {
+    mediump vec3 nt = texture2D(uNormalTex, st).rgb * 2.0 - 1.0;
+    Nshade = normalize(TBN * nt);
+}</pre>
+<p class="caption-code">Listing 2 &mdash; Transformed coordinates and the per-pixel normal</p>
+
+<p class="flush">Keyboard control of the point, from <code>js/pivot.js</code>:</p>
+
+<pre>update(dt) {
+    const d = this.speed * dt;
+    let moved = false;
+    if (this.held.has('KeyD')) { this.s += d; moved = true; }
+    if (this.held.has('KeyA')) { this.s -= d; moved = true; }
+    if (this.held.has('KeyW')) { this.t += d; moved = true; }
+    if (this.held.has('KeyS')) { this.t -= d; moved = true; }
+    if (moved) {
+        // Clamp rather than wrap: the point marks a place on a finite
+        // patch of surface, and wrapping would make it jump across it.
+        this.s = Math.min(1, Math.max(0, this.s));
+        this.t = Math.min(1, Math.max(0, this.t));
+    }
+    return moved;
+}
+
+// Normalised coordinates -> the parameters the surface is defined on.
+toSurface(domain) {
+    return [
+        domain.uMin + (domain.uMax - domain.uMin) * this.s,
+        domain.vMin + (domain.vMax - domain.vMin) * this.t,
+    ];
+}</pre>
+<p class="caption-code">Listing 3 &mdash; Movement of the point over the patch</p>
+
+<p class="flush">Assembly of the matrix in the render loop, from <code>js/main.js</code>:</p>
+
+<pre>// The centre of the scaling. The point is held in normalised
+// coordinates, and the shader applies the tiling factor before this
+// matrix, so the centre has to be expressed in the same tiled space.
+const tile = +ui.texScale.value;
+const texMatrix = M.texScaleAbout(pivot.s * tile, pivot.t * tile,
+                                  +ui.texK.value);
+
+gl.uniformMatrix3fv(uniforms.uTexMatrix, false, texMatrix);
+
+...
+
+const [pu, pv] = pivot.toSurface(domain);
+marker.draw(point(pu, pv), modelView, projection, MARKER_SIZE, MARKER_COLOR);</pre>
+<p class="caption-code">Listing 4 &mdash; Per-frame upload of the matrix and the marker</p>
+</section>
+
+</body>
+</html>
