@@ -66,3 +66,17 @@ export function dPdv(u, v) {
     const sT = Math.sin(T), cT = Math.cos(T);
     return [su + B * cu * cT, B * sT, B * su * cT - cu];
 }
+
+// Analytic normal — variant 11.
+// n = (dP/du x dP/dv) / |dP/du x dP/dv|, i.e. the cross product of the two
+// tangent vectors of the parametrization, normalized.
+export function normal(u, v) {
+    const a = dPdu(u, v), b = dPdv(u, v);
+    const n = [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ];
+    const len = Math.hypot(n[0], n[1], n[2]);
+    return len > 1e-9 ? [n[0] / len, n[1] / len, n[2] / len] : [0, 0, 1];
+}

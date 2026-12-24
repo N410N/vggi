@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>VGGI — PA1 — Twice Oblique Trochoid Cylindroid</title>
+<title>VGGI — PA2 — Lighting</title>
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -10,14 +10,39 @@
   <div id="stage"><canvas id="webgl-canvas"></canvas></div>
 
   <aside id="panel">
-    <h1>PA1 — Surface Rendering</h1>
-    <p class="sub">Twice Oblique Trochoid Cylindroid · variant 11</p>
+    <h1>PA2 — Lighting</h1>
+    <p class="sub">Twice Oblique Trochoid Cylindroid · variant 11<br>
+       variant requires: Phong shading, analytic vertex normal</p>
 
-    <h2>Tessellation</h2>
-    <label>U polylines <output id="out-nv"></output>
+    <h2>Granularity</h2>
+    <label>U direction <output id="out-nu"></output>
+      <input type="range" id="nu" min="3" max="120" step="1" value="60"></label>
+    <label>V direction <output id="out-nv"></output>
       <input type="range" id="nv" min="3" max="120" step="1" value="40"></label>
-    <label>V polylines <output id="out-nu"></output>
-      <input type="range" id="nu" min="3" max="120" step="1" value="40"></label>
+
+    <h2>Shading</h2>
+    <label>Model
+      <select id="shading">
+        <option value="phong" selected>Phong (variant)</option>
+        <option value="gouraud">Gouraud</option>
+      </select></label>
+    <label>Vertex normal
+      <select id="normalMode">
+        <option value="analytic" selected>Analytic (variant)</option>
+        <option value="facet">Facet average</option>
+        <option value="area">Facet area weighted</option>
+        <option value="angle">Facet angle weighted</option>
+      </select></label>
+    <label>Shininess <output id="out-shine"></output>
+      <input type="range" id="shine" min="1" max="120" step="1" value="40"></label>
+
+    <h2>Light</h2>
+    <label>Orbit radius <output id="out-lr"></output>
+      <input type="range" id="lr" min="1" max="12" step="0.1" value="5"></label>
+    <label>Height <output id="out-ly"></output>
+      <input type="range" id="ly" min="-6" max="6" step="0.1" value="2.5"></label>
+    <label>Speed <output id="out-ls"></output>
+      <input type="range" id="ls" min="0" max="2" step="0.05" value="0.6"></label>
 
     <h2>Geometry</h2>
     <label>α, deg <output id="out-alpha"></output>
@@ -28,9 +53,7 @@
       <input type="range" id="c" min="0" max="4" step="0.1" value="1.5"></label>
 
     <hr>
-    <p class="hint">Drag — rotate · Wheel — zoom<br>
-       <span class="sw u"></span> U lines (v = const)<br>
-       <span class="sw v"></span> V lines — rectilinear generatrices</p>
+    <p class="hint">Drag — rotate · Wheel — zoom</p>
     <p class="hint" id="stats"></p>
     <p class="err" id="err"></p>
   </aside>

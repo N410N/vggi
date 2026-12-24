@@ -94,3 +94,29 @@ export function transformPoint(m, p) {
         m[2]*p[0] + m[6]*p[1] + m[10]*p[2] + m[14],
     ];
 }
+
+/* ---------- normal matrix ---------- */
+
+// Normals do not transform with the model-view matrix itself: under a
+// non-uniform scale a vector perpendicular to a surface stops being
+// perpendicular. The correct operator is the inverse transpose of the
+// upper-left 3x3 block. For a pure rotation+translation that block is
+// orthonormal and the result equals the rotation, but the general form is
+// used here so the code stays correct if a scale is ever added.
+export function normalMatrix(m) {
+    const a = m[0], b = m[1], c = m[2];
+    const d = m[4], e = m[5], f = m[6];
+    const g = m[8], h = m[9], i = m[10];
+
+    const A =  (e * i - f * h), B = -(d * i - f * g), C =  (d * h - e * g);
+    const det = a * A + b * B + c * C;
+    if (Math.abs(det) < 1e-12) return new Float32Array([1,0,0, 0,1,0, 0,0,1]);
+    const s = 1 / det;
+
+    // inverse = adj/det; then transpose. Written out directly, column-major.
+    return new Float32Array([
+        A * s,                  B * s,                  C * s,
+        -(b * i - c * h) * s,   (a * i - c * g) * s,   -(a * h - b * g) * s,
+        (b * f - c * e) * s,   -(a * f - c * d) * s,    (a * e - b * d) * s,
+    ]);
+}

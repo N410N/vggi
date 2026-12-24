@@ -1,82 +1,163 @@
-// Model — holds the wireframe of the surface on the GPU.
+// Model — the tessellated surface on the GPU.
 //
-// Data structure (this is the part to describe in the PA1 video):
-// every polyline is tessellated into points and ALL of them are packed, one
-// after another, into a single Float32Array -> a single VBO. A parallel plain
-// array `ranges` stores {first, count} for each polyline, so drawing is
-// one gl.drawArrays(LINE_STRIP, first, count) per polyline over the same
-// buffer, with no rebinding.
+// Layout: a regular (nu+1) x (nv+1) grid of vertices, index
+//   idx(i,j) = i*(nv+1) + j,  i along u, j along v.
+// Positions and normals live in two VBOs; the triangles live in one index
+// buffer (ELEMENT_ARRAY_BUFFER) holding 6 indices per grid cell. Drawing is a
+// single gl.drawElements call.
 //
-// Why not one buffer per polyline: with nu = nv = 40 that would be 80 buffers
-// and 80 bind calls per frame. Why not gl.LINES with an index buffer: a strip
-// needs no indices at all here, and the vertex count is the same.
-// Cost: 3 floats * (nv*(nu+1) + nu*(nv+1)) vertices, uploaded once per
-// granularity change, not per frame.
+// Indices rather than plain drawArrays: every interior vertex is shared by six
+// triangles, so an index buffer stores it once instead of six times. At
+// nu = nv = 120 that is 14 641 vertices against 86 400 — about six times less
+// vertex data, and the post-transform vertex cache can reuse shaded vertices.
+// Uint16Array is enough because the sliders cap the grid at 121*121 = 14 641
+// vertices, below the 65 536 limit of WebGL 1.0 without OES_element_index_uint.
+//
+// Winding: for the cell (i,j) the triangles are (v00,v10,v11) and (v00,v11,v01)
+// with v00=(i,j), v10=(i+1,j), v11=(i+1,j+1), v01=(i,j+1). Both give
+// cross(e1,e2) ~ cross(dP/du, dP/dv), so the facet normals agree in sign with
+// the analytic normal.
 
-import { point } from './surface.js';
+import { point, dPdu, dPdv, normal as analyticNormal } from './surface.js';
 import { staticBuffer } from './gl-utils.js';
+
+export const NORMAL_MODES = {
+    analytic: 'Analytic (variant 11)',
+    facet:    'Facet average',
+    area:     'Facet area weighted',
+    angle:    'Facet angle weighted',
+};
+
+function cross(ax, ay, az, bx, by, bz) {
+    return [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx];
+}
 
 export class Model {
     constructor(gl) {
         this.gl = gl;
-        this.buffer = null;
-        this.ranges = [];
+        this.vertexBuffer = null;
+        this.normalBuffer = null;
+        this.indexBuffer = null;
+        this.indexCount = 0;
         this.vertexCount = 0;
+        this.triangleCount = 0;
     }
 
-    // nu — segments along u, nv — segments along v.
-    // Produces nv+1 U-polylines (v fixed, u running) and
-    //          nu+1 V-polylines (u fixed, v running).
-    build(nu, nv, domain) {
+    build(nu, nv, domain, normalMode) {
         const { uMin, uMax, vMin, vMax } = domain;
-        const verts = [];
-        const ranges = [];
+        const nI = nu + 1, nJ = nv + 1;
+        const count = nI * nJ;
 
-        const push = (u, v) => {
-            const P = point(u, v);
-            verts.push(P[0], P[1], P[2]);
-        };
+        const positions = new Float32Array(count * 3);
+        const normals   = new Float32Array(count * 3);
+        const us = new Float32Array(count), vs = new Float32Array(count);
 
-        // U-polylines: v is held constant, u sweeps the domain.
-        for (let j = 0; j <= nv; j++) {
-            const v = vMin + (vMax - vMin) * j / nv;
-            const first = verts.length / 3;
-            for (let i = 0; i <= nu; i++) push(uMin + (uMax - uMin) * i / nu, v);
-            ranges.push({ first, count: nu + 1, kind: 'u' });
-        }
-
-        // V-polylines: u is held constant, v sweeps the domain.
-        // These are the rectilinear generatrices, so two points would be
-        // enough geometrically; they are tessellated anyway to keep the
-        // structure uniform and to stay correct if the domain is ever curved.
-        for (let i = 0; i <= nu; i++) {
+        for (let i = 0; i < nI; i++) {
             const u = uMin + (uMax - uMin) * i / nu;
-            const first = verts.length / 3;
-            for (let j = 0; j <= nv; j++) push(u, vMin + (vMax - vMin) * j / nv);
-            ranges.push({ first, count: nv + 1, kind: 'v' });
+            for (let j = 0; j < nJ; j++) {
+                const v = vMin + (vMax - vMin) * j / nv;
+                const k = i * nJ + j;
+                const P = point(u, v);
+                positions[k * 3] = P[0]; positions[k * 3 + 1] = P[1]; positions[k * 3 + 2] = P[2];
+                us[k] = u; vs[k] = v;
+            }
         }
 
-        const data = new Float32Array(verts);
+        // Index buffer.
+        const indices = new Uint16Array(nu * nv * 6);
+        let t = 0;
+        for (let i = 0; i < nu; i++) {
+            for (let j = 0; j < nv; j++) {
+                const v00 = i * nJ + j, v10 = (i + 1) * nJ + j;
+                const v11 = (i + 1) * nJ + j + 1, v01 = i * nJ + j + 1;
+                indices[t++] = v00; indices[t++] = v10; indices[t++] = v11;
+                indices[t++] = v00; indices[t++] = v11; indices[t++] = v01;
+            }
+        }
+
+        if (normalMode === 'analytic') {
+            for (let k = 0; k < count; k++) {
+                const n = analyticNormal(us[k], vs[k]);
+                normals[k * 3] = n[0]; normals[k * 3 + 1] = n[1]; normals[k * 3 + 2] = n[2];
+            }
+        } else {
+            this._accumulateFacetNormals(positions, indices, normals, normalMode);
+        }
+
         const gl = this.gl;
-        if (this.buffer) gl.deleteBuffer(this.buffer);
-        this.buffer = staticBuffer(gl, gl.ARRAY_BUFFER, data);
-        this.ranges = ranges;
-        this.vertexCount = data.length / 3;
+        for (const b of [this.vertexBuffer, this.normalBuffer, this.indexBuffer]) {
+            if (b) gl.deleteBuffer(b);
+        }
+        this.vertexBuffer = staticBuffer(gl, gl.ARRAY_BUFFER, positions);
+        this.normalBuffer = staticBuffer(gl, gl.ARRAY_BUFFER, normals);
+        this.indexBuffer  = staticBuffer(gl, gl.ELEMENT_ARRAY_BUFFER, indices);
+        this.indexCount   = indices.length;
+        this.vertexCount  = count;
+        this.triangleCount = indices.length / 3;
     }
 
-    draw(aVertex, uColor, colors) {
+    // Sums the normals of the facets adjacent to each vertex.
+    //   'facet' — unit facet normals, equal weight;
+    //   'area'  — the raw cross product, whose length is twice the facet area,
+    //             so the area acts as the weight by itself;
+    //   'angle' — unit facet normals scaled by the angle the facet subtends at
+    //             that vertex, which removes the bias that appears where many
+    //             thin triangles meet.
+    _accumulateFacetNormals(positions, indices, out, mode) {
+        const P = (k, o) => positions[k * 3 + o];
+
+        for (let t = 0; t < indices.length; t += 3) {
+            const a = indices[t], b = indices[t + 1], c = indices[t + 2];
+
+            const e1x = P(b,0)-P(a,0), e1y = P(b,1)-P(a,1), e1z = P(b,2)-P(a,2);
+            const e2x = P(c,0)-P(a,0), e2y = P(c,1)-P(a,1), e2z = P(c,2)-P(a,2);
+            const fn = cross(e1x, e1y, e1z, e2x, e2y, e2z);
+            const len = Math.hypot(fn[0], fn[1], fn[2]);
+            if (len < 1e-12) continue;              // degenerate triangle
+
+            let wx, wy, wz;
+            if (mode === 'area') {
+                [wx, wy, wz] = fn;                  // |fn| = 2 * area
+            } else {
+                wx = fn[0] / len; wy = fn[1] / len; wz = fn[2] / len;
+            }
+
+            const tri = [a, b, c];
+            for (let s = 0; s < 3; s++) {
+                const v = tri[s], p = tri[(s + 1) % 3], q = tri[(s + 2) % 3];
+                let w = 1;
+                if (mode === 'angle') {
+                    const d1 = [P(p,0)-P(v,0), P(p,1)-P(v,1), P(p,2)-P(v,2)];
+                    const d2 = [P(q,0)-P(v,0), P(q,1)-P(v,1), P(q,2)-P(v,2)];
+                    const l1 = Math.hypot(...d1), l2 = Math.hypot(...d2);
+                    if (l1 < 1e-12 || l2 < 1e-12) continue;
+                    const cosA = (d1[0]*d2[0] + d1[1]*d2[1] + d1[2]*d2[2]) / (l1 * l2);
+                    w = Math.acos(Math.min(1, Math.max(-1, cosA)));
+                }
+                out[v * 3]     += wx * w;
+                out[v * 3 + 1] += wy * w;
+                out[v * 3 + 2] += wz * w;
+            }
+        }
+
+        for (let k = 0; k < out.length; k += 3) {
+            const l = Math.hypot(out[k], out[k + 1], out[k + 2]);
+            if (l > 1e-12) { out[k] /= l; out[k + 1] /= l; out[k + 2] /= l; }
+            else { out[k] = 0; out[k + 1] = 0; out[k + 2] = 1; }
+        }
+    }
+
+    draw(aVertex, aNormal) {
         const gl = this.gl;
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.vertexBuffer);
         gl.enableVertexAttribArray(aVertex);
         gl.vertexAttribPointer(aVertex, 3, gl.FLOAT, false, 0, 0);
 
-        let current = null;
-        for (const r of this.ranges) {
-            if (r.kind !== current) {           // one uniform update per set
-                current = r.kind;
-                gl.uniform3fv(uColor, colors[current]);
-            }
-            gl.drawArrays(gl.LINE_STRIP, r.first, r.count);
-        }
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.normalBuffer);
+        gl.enableVertexAttribArray(aNormal);
+        gl.vertexAttribPointer(aNormal, 3, gl.FLOAT, false, 0, 0);
+
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indexBuffer);
+        gl.drawElements(gl.TRIANGLES, this.indexCount, gl.UNSIGNED_SHORT, 0);
     }
 }
